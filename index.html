@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pong</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #f5f4f0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  }
+
+  #scoreboard {
+    display: flex;
+    gap: 56px;
+    margin-bottom: 20px;
+  }
+
+  .score {
+    font-size: 52px;
+    font-weight: 200;
+    letter-spacing: -2px;
+    min-width: 48px;
+    text-align: center;
+    color: #c0bdb5;
+  }
+
+  canvas {
+    display: block;
+    border-radius: 16px;
+  }
+
+  #controls {
+    display: flex;
+    gap: 12px;
+    margin-top: 20px;
+    align-items: center;
+  }
+
+  .btn {
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    padding: 9px 22px;
+    border: 1.5px solid #e0ddd7;
+    background: transparent;
+    cursor: pointer;
+    text-transform: uppercase;
+    color: #aaa9a3;
+    border-radius: 100px;
+    transition: all 0.15s;
+  }
+
+  .btn:hover { border-color: #b8b4ac; color: #7a7872; }
+
+  .btn.primary {
+    background: #e8e5df;
+    border-color: #e8e5df;
+    color: #7a7872;
+  }
+
+  .btn.primary:hover {
+    background: #dedad3;
+    border-color: #dedad3;
+    color: #5a5852;
+  }
+
+  #help {
+    margin-top: 14px;
+    font-size: 11px;
+    color: #ccc9c2;
+    letter-spacing: 0.08em;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<div id="scoreboard">
+  <div class="score" id="score-left">0</div>
+  <div class="score" id="score-right">0</div>
+</div>
+
+<canvas id="c"></canvas>
+
+<div id="controls">
+  <button class="btn" id="btn-mode">1 jugador</button>
+  <button class="btn primary" id="btn-start">Jugar</button>
+</div>
+
+<div id="help">W / S · ↑ / ↓ · espacio para pausar</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+const C = {
+  bg: '#edecea',
+  paddle: '#c8c4bc',
+  ball: '#b5b0a8',
+  line: '#e4e1dc',
+  text: '#b8b4ac',
+  hint: '#ccc9c2',
+};
+
+function resize() {
+  const maxW = Math.min(window.innerWidth - 48, 720);
+  const h = Math.round(maxW * 0.5625);
+  canvas.width = maxW;
+  canvas.height = h;
+}
+resize();
+window.addEventListener('resize', () => { resize(); resetPositions(); });
+
+const W = () => canvas.width;
+const H = () => canvas.height;
+const PW = () => Math.max(6, W() * 0.012);
+const PH = () => Math.max(40, H() * 0.18);
+const BR = () => Math.max(5, W() * 0.01);
+const PS = () => H() * 0.013;
+const BS = () => W() * 0.007;
+
+let mode = 'ai', state = 'idle';
+let scoreL = 0, scoreR = 0;
+const WIN = 7;
+let pL = { y: 0 }, pR = { y: 0 };
+let ball = { x: 0, y: 0, vx: 0, vy: 0 };
+let aiY = 0;
+
+const keys = {};
+document.addEventListener('keydown', e => {
+  keys[e.key] = true;
+  if (e.code === 'Space') { e.preventDefault(); handleAction(); }
+});
+document.addEventListener('keyup', e => keys[e.key] = false);
+
+function resetBall(dir) {
+  ball.x = W() / 2; ball.y = H() / 2;
+  const a = (Math.random() * 0.5 - 0.25);
+  const d = dir || (Math.random() < 0.5 ? 1 : -1);
+  ball.vx = d * BS() * Math.cos(a);
+  ball.vy = BS() * Math.sin(a);
+}
+
+function resetPositions() {
+  pL.y = H() / 2 - PH() / 2;
+  pR.y = H() / 2 - PH() / 2;
+}
+
+function update() {
+  if (state !== 'playing') return;
+  const ps = PS(), ph = PH(), pw = PW(), br = BR();
+
+  if (keys['w'] || keys['W']) pL.y -= ps;
+  if (keys['s'] || keys['S']) pL.y += ps;
+  pL.y = Math.max(0, Math.min(H() - ph, pL.y));
+
+  if (mode === '2p') {
+    if (keys['ArrowUp']) pR.y -= ps;
+    if (keys['ArrowDown']) pR.y += ps;
+  } else {
+    const center = pR.y + ph / 2;
+    const diff = aiY - center;
+    pR.y += Math.sign(diff) * Math.min(Math.abs(diff), ps * 0.9);
+    if (ball.vx > 0) aiY = ball.y + (Math.random() - 0.5) * ph * 0.3;
+    else aiY = H() / 2;
+  }
+  pR.y = Math.max(0, Math.min(H() - ph, pR.y));
+
+  ball.x += ball.vx;
+  ball.y += ball.vy;
+
+  if (ball.y - br <= 0) { ball.y = br; ball.vy = Math.abs(ball.vy); }
+  if (ball.y + br >= H()) { ball.y = H() - br; ball.vy = -Math.abs(ball.vy); }
+
+  const lx = pw + 12;
+  if (ball.x - br <= lx && ball.x - br >= pw && ball.y >= pL.y && ball.y <= pL.y + ph) {
+    ball.x = lx + br;
+    const hit = (ball.y - pL.y) / ph - 0.5;
+    const spd = Math.min(Math.hypot(ball.vx, ball.vy) * 1.04, BS() * 2.2);
+    ball.vx = Math.abs(spd * Math.cos(hit * 1.1));
+    ball.vy = spd * Math.sin(hit * 1.1);
+  }
+
+  const rx = W() - pw - 12;
+  if (ball.x + br >= rx && ball.x + br <= W() - pw && ball.y >= pR.y && ball.y <= pR.y + ph) {
+    ball.x = rx - br;
+    const hit = (ball.y - pR.y) / ph - 0.5;
+    const spd = Math.min(Math.hypot(ball.vx, ball.vy) * 1.04, BS() * 2.2);
+    ball.vx = -Math.abs(spd * Math.cos(hit * 1.1));
+    ball.vy = spd * Math.sin(hit * 1.1);
+  }
+
+  if (ball.x < 0) {
+    scoreR++;
+    document.getElementById('score-right').textContent = scoreR;
+    if (scoreR >= WIN) { endGame('right'); return; }
+    resetBall(1); state = 'idle'; showMsg('·');
+  }
+  if (ball.x > W()) {
+    scoreL++;
+    document.getElementById('score-left').textContent = scoreL;
+    if (scoreL >= WIN) { endGame('left'); return; }
+    resetBall(-1); state = 'idle'; showMsg('·');
+  }
+}
+
+let msg = null, msgAlpha = 0;
+function showMsg(text) { msg = text; msgAlpha = 1; }
+
+function endGame(winner) {
+  state = 'over';
+  const isL = winner === 'left';
+  const name = mode === '2p' ? (isL ? 'J1' : 'J2') : (isL ? 'Tú' : 'IA');
+  showMsg(name + ' gana');
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W(), H());
+  ctx.fillStyle = C.bg;
+  ctx.roundRect(0, 0, W(), H(), 16);
+  ctx.fill();
+
+  ctx.setLineDash([4, 10]);
+  ctx.strokeStyle = C.line;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(W() / 2, 0);
+  ctx.lineTo(W() / 2, H());
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  const pw = PW(), ph = PH(), br = BR();
+
+  ctx.fillStyle = C.paddle;
+  ctx.beginPath();
+  ctx.roundRect(10, pL.y, pw, ph, pw / 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.roundRect(W() - pw - 10, pR.y, pw, ph, pw / 2);
+  ctx.fill();
+
+  ctx.fillStyle = C.ball;
+  ctx.beginPath();
+  ctx.arc(ball.x, ball.y, br, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (msg) {
+    ctx.save();
+    ctx.globalAlpha = msgAlpha;
+    ctx.fillStyle = C.text;
+    ctx.font = '300 ' + (W() * 0.042) + 'px Helvetica Neue, Helvetica, Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(msg, W() / 2, H() / 2);
+    ctx.restore();
+    if (state === 'idle') msgAlpha = Math.max(0, msgAlpha - 0.007);
+  }
+
+  if (state === 'idle' || state === 'over') {
+    ctx.fillStyle = C.hint;
+    ctx.font = '300 ' + (W() * 0.02) + 'px Helvetica Neue, Helvetica, Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('pulsa espacio para continuar', W() / 2, H() * 0.8);
+  }
+}
+
+function loop() { update(); draw(); requestAnimationFrame(loop); }
+
+function handleAction() {
+  if (state === 'idle') { msg = null; state = 'playing'; }
+  else if (state === 'playing') { state = 'paused'; showMsg('pausa'); }
+  else if (state === 'paused') { msg = null; state = 'playing'; }
+  else if (state === 'over') {
+    scoreL = 0; scoreR = 0;
+    document.getElementById('score-left').textContent = '0';
+    document.getElementById('score-right').textContent = '0';
+    resetPositions(); resetBall(); msg = null; state = 'playing';
+  }
+}
+
+canvas.addEventListener('click', handleAction);
+document.getElementById('btn-start').addEventListener('click', handleAction);
+document.getElementById('btn-mode').addEventListener('click', () => {
+  mode = mode === 'ai' ? '2p' : 'ai';
+  document.getElementById('btn-mode').textContent = mode === 'ai' ? '1 jugador' : '2 jugadores';
+  document.getElementById('help').textContent = mode === '2p'
+    ? 'J1: W / S  ·  J2: ↑ / ↓  ·  espacio para pausar'
+    : 'Mover: W / S  ·  espacio para pausar';
+});
+
+canvas.addEventListener('touchstart', e => { e.preventDefault(); handleAction(); }, { passive: false });
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  Array.from(e.touches).forEach(t => {
+    const rect = canvas.getBoundingClientRect();
+    const relY = t.clientY - rect.top;
+    const ph = PH();
+    if (t.clientX - rect.left < W() / 2) pL.y = Math.max(0, Math.min(H() - ph, relY - ph / 2));
+    else pR.y = Math.max(0, Math.min(H() - ph, relY - ph / 2));
+  });
+}, { passive: false });
+
+resetPositions();
+resetBall();
+loop();
+</script>
+</body>
+</html>
