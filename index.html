@@ -8,7 +8,7 @@
   * { margin: 0; padding: 0; box-sizing: border-box; }
 
   body {
-    background: #f5f4f0;
+    background: #f0eeff;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -23,19 +23,10 @@
     margin-bottom: 20px;
   }
 
-  .score {
-    font-size: 52px;
-    font-weight: 200;
-    letter-spacing: -2px;
-    min-width: 48px;
-    text-align: center;
-    color: #c0bdb5;
-  }
+  #score-left  { font-size: 52px; font-weight: 200; letter-spacing: -2px; min-width: 48px; text-align: center; color: #ff6b6b; }
+  #score-right { font-size: 52px; font-weight: 200; letter-spacing: -2px; min-width: 48px; text-align: center; color: #00c9a7; }
 
-  canvas {
-    display: block;
-    border-radius: 16px;
-  }
+  canvas { display: block; border-radius: 20px; }
 
   #controls {
     display: flex;
@@ -49,33 +40,22 @@
     font-size: 11px;
     letter-spacing: 0.12em;
     padding: 9px 22px;
-    border: 1.5px solid #e0ddd7;
+    border: 1.5px solid #ddd;
     background: transparent;
     cursor: pointer;
     text-transform: uppercase;
-    color: #aaa9a3;
+    color: #aaa;
     border-radius: 100px;
     transition: all 0.15s;
   }
-
-  .btn:hover { border-color: #b8b4ac; color: #7a7872; }
-
-  .btn.primary {
-    background: #e8e5df;
-    border-color: #e8e5df;
-    color: #7a7872;
-  }
-
-  .btn.primary:hover {
-    background: #dedad3;
-    border-color: #dedad3;
-    color: #5a5852;
-  }
+  .btn:hover { border-color: #999; color: #555; }
+  .btn.primary { background: #7c5cfc; border-color: #7c5cfc; color: #fff; }
+  .btn.primary:hover { background: #6a49f5; border-color: #6a49f5; }
 
   #help {
     margin-top: 14px;
     font-size: 11px;
-    color: #ccc9c2;
+    color: #ccc;
     letter-spacing: 0.08em;
     text-align: center;
   }
@@ -84,8 +64,8 @@
 <body>
 
 <div id="scoreboard">
-  <div class="score" id="score-left">0</div>
-  <div class="score" id="score-right">0</div>
+  <div id="score-left">0</div>
+  <div id="score-right">0</div>
 </div>
 
 <canvas id="c"></canvas>
@@ -102,12 +82,12 @@ const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 
 const C = {
-  bg: '#edecea',
-  paddle: '#c8c4bc',
-  ball: '#b5b0a8',
-  line: '#e4e1dc',
-  text: '#b8b4ac',
-  hint: '#ccc9c2',
+  bg: '#ede8ff',
+  paddleL: '#ff6b6b',
+  paddleR: '#00c9a7',
+  ball: '#ffd93d',
+  line: '#d8cfff',
+  hint: '#c4b8f5',
 };
 
 function resize() {
@@ -133,6 +113,7 @@ const WIN = 7;
 let pL = { y: 0 }, pR = { y: 0 };
 let ball = { x: 0, y: 0, vx: 0, vy: 0 };
 let aiY = 0;
+let trail = [];
 
 const keys = {};
 document.addEventListener('keydown', e => {
@@ -143,6 +124,7 @@ document.addEventListener('keyup', e => keys[e.key] = false);
 
 function resetBall(dir) {
   ball.x = W() / 2; ball.y = H() / 2;
+  trail = [];
   const a = (Math.random() * 0.5 - 0.25);
   const d = dir || (Math.random() < 0.5 ? 1 : -1);
   ball.vx = d * BS() * Math.cos(a);
@@ -157,6 +139,9 @@ function resetPositions() {
 function update() {
   if (state !== 'playing') return;
   const ps = PS(), ph = PH(), pw = PW(), br = BR();
+
+  trail.push({ x: ball.x, y: ball.y });
+  if (trail.length > 10) trail.shift();
 
   if (keys['w'] || keys['W']) pL.y -= ps;
   if (keys['s'] || keys['S']) pL.y += ps;
@@ -225,12 +210,13 @@ function endGame(winner) {
 function draw() {
   ctx.clearRect(0, 0, W(), H());
   ctx.fillStyle = C.bg;
-  ctx.roundRect(0, 0, W(), H(), 16);
+  ctx.beginPath();
+  ctx.roundRect(0, 0, W(), H(), 20);
   ctx.fill();
 
-  ctx.setLineDash([4, 10]);
+  ctx.setLineDash([5, 12]);
   ctx.strokeStyle = C.line;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(W() / 2, 0);
   ctx.lineTo(W() / 2, H());
@@ -239,11 +225,21 @@ function draw() {
 
   const pw = PW(), ph = PH(), br = BR();
 
-  ctx.fillStyle = C.paddle;
+  trail.forEach((p, i) => {
+    ctx.globalAlpha = (i / trail.length) * 0.25;
+    ctx.fillStyle = C.ball;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, br * (i / trail.length) * 0.8, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+
+  ctx.fillStyle = C.paddleL;
   ctx.beginPath();
   ctx.roundRect(10, pL.y, pw, ph, pw / 2);
   ctx.fill();
 
+  ctx.fillStyle = C.paddleR;
   ctx.beginPath();
   ctx.roundRect(W() - pw - 10, pR.y, pw, ph, pw / 2);
   ctx.fill();
@@ -256,7 +252,7 @@ function draw() {
   if (msg) {
     ctx.save();
     ctx.globalAlpha = msgAlpha;
-    ctx.fillStyle = C.text;
+    ctx.fillStyle = '#7c5cfc';
     ctx.font = '300 ' + (W() * 0.042) + 'px Helvetica Neue, Helvetica, Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
